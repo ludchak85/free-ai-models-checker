@@ -2,8 +2,8 @@ name: Check Free LLM Models
 
 on:
   schedule:
-    - cron: "23 19 * * *"  # 22:23 по Москве каждый день
-  workflow_dispatch:        # Кнопка для ручного запуска в любое время
+    - cron: "7 18 * * *"   # 21:07 по Москве каждый день
+  workflow_dispatch:       # Кнопка для ручного запуска в любое время
 
 permissions:
   contents: write
