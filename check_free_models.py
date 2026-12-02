@@ -1,4 +1,5 @@
 import concurrent.futures
+import html
 import json
 import os
 import re
@@ -213,6 +214,7 @@ def fetch_google_free_models() -> dict[str, dict]:
             "display_name": m.get("displayName", model_id),
             "context": m.get("inputTokenLimit"),
             "in_env": model_id in ENV_MODELS,
+            "vision": True,
         }
 
     found = {}
@@ -262,6 +264,7 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
 
         free_flag = is_anymodel_free(m, catalog_free)
         in_env = model_id in ENV_MODELS
+        vision_flag = bool(caps.get("vision")) if isinstance(caps, dict) and "vision" in caps else True
 
         if not (free_flag or in_env):
             continue
@@ -272,6 +275,7 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
             "display_name": m.get("display_name") or m.get("name") or model_id,
             "context": m.get("context_length"),
             "in_env": in_env,
+            "vision": vision_flag,
             "is_free": free_flag,
         }
 
@@ -291,7 +295,32 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
     return found
 
 
-def send_telegram(text: str) -> None:
+def format_env_snippet(item: dict) -> str:
+    provider = item.get("provider", "")
+    display_name = item.get("display_name") or item.get("model", "")
+    model = item.get("model", "")
+    vision_str = "true" if item.get("vision", True) else "false"
+
+    if provider == "AnyModel":
+        snippet = (
+            f"# Профиль N: AnyModel ({display_name})\n"
+            f"CLAUDE_API_KEY=\n"
+            f"CLAUDE_BASE_URL=https://anymodel.org/v1\n"
+            f"CLAUDE_MODEL={model}\n"
+            f"CLAUDE_VISION={vision_str}"
+        )
+    else:
+        snippet = (
+            f"# Профиль N: {provider} ({display_name})\n"
+            f"GEMINI_API_KEY=\n"
+            f"GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai\n"
+            f"GEMINI_MODEL={model}\n"
+            f"GEMINI_VISION={vision_str}"
+        )
+    return f"<pre>{html.escape(snippet)}</pre>"
+
+
+def send_telegram(blocks: list[str]) -> None:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
         print("Telegram credentials not set, skipping notification.", flush=True)
         return
@@ -299,20 +328,18 @@ def send_telegram(text: str) -> None:
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     max_len = 3800
     chunks: list[str] = []
-    current_chunk: list[str] = []
-    current_len = 0
+    current = ""
 
-    for line in text.splitlines():
-        if current_len + len(line) + 1 > max_len and current_chunk:
-            chunks.append("\n".join(current_chunk))
-            current_chunk = [line]
-            current_len = len(line)
+    for block in blocks:
+        candidate = f"{current}\n\n{block}" if current else block
+        if len(candidate) > max_len and current:
+            chunks.append(current)
+            current = block
         else:
-            current_chunk.append(line)
-            current_len += len(line) + 1
+            current = candidate
 
-    if current_chunk:
-        chunks.append("\n".join(current_chunk))
+    if current:
+        chunks.append(current)
 
     for chunk in chunks:
         http_json(url, payload={"chat_id": TELEGRAM_CHAT_ID, "text": chunk, "parse_mode": "HTML"})
@@ -331,7 +358,6 @@ def main() -> None:
     added_free: list[str] = []
     removed_free: list[str] = []
 
-    # 1. Все модели, которые сейчас ответили OK
     for key, meta in pinged_ok.items():
         record = dict(meta)
         record["miss_count"] = 0
@@ -339,7 +365,6 @@ def main() -> None:
         if key not in old_snapshot:
             added_free.append(key)
 
-    # 2. Модели из прошлого снапшота, которые в этом прогоне не ответили OK
     for key, old_meta in old_snapshot.items():
         if key in next_snapshot:
             continue
@@ -359,25 +384,27 @@ def main() -> None:
         print(f"No confirmed free model changes. Tracked active models: {len(next_snapshot)}", flush=True)
         return
 
-    lines = ["<b>Обновление бесплатных LLM-моделей</b>\n"]
+    blocks: list[str] = ["<b>Обновление бесплатных LLM-моделей</b>"]
+
     if added_free:
-        lines.append("<b>Новые бесплатные модели (можно добавить в .env):</b>")
+        blocks.append("<b>Новые бесплатные модели (готовые блоки для .env):</b>")
         for k in added_free:
             item = next_snapshot[k]
-            ctx = f" ({item['context']} ctx)" if item.get("context") else ""
-            env_mark = " [в .env]" if item.get("in_env") else ""
-            lines.append(f"+ [{item['provider']}] <code>{item['model']}</code>{ctx}{env_mark}")
-        lines.append("")
+            ctx = f" | {item['context']} ctx" if item.get("context") else ""
+            env_mark = " | уже в .env" if item.get("in_env") else ""
+            header = f"<i>[{html.escape(item['provider'])}{html.escape(ctx)}{html.escape(env_mark)}]</i>"
+            blocks.append(f"{header}\n{format_env_snippet(item)}")
+
     if removed_free:
-        lines.append(f"<b>Больше не доступны бесплатно ({MAX_CONSECUTIVE_MISSES} прогона подряд):</b>")
+        removed_lines = [f"<b>Больше не доступны бесплатно ({MAX_CONSECUTIVE_MISSES} прогона подряд):</b>"]
         for k in removed_free:
             item = old_snapshot[k]
             env_mark = " [была в .env]" if item.get("in_env") else ""
-            lines.append(f"- [{item['provider']}] <code>{item['model']}</code>{env_mark}")
+            removed_lines.append(f"- [{html.escape(item['provider'])}] <code>{html.escape(item['model'])}</code>{env_mark}")
+        blocks.append("\n".join(removed_lines))
 
-    message = "\n".join(lines)
-    print(message, flush=True)
-    send_telegram(message)
+    print("\n\n".join(blocks), flush=True)
+    send_telegram(blocks)
 
 
 if __name__ == "__main__":
