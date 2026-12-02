@@ -42,7 +42,10 @@ SKIP_KEYWORDS = (
 
 
 def http_text(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 25) -> str:
-    req_headers = {"User-Agent": "Mozilla/5.0 (compatible; ModelWatcher/1.0)"}
+    req_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+    }
     if payload is not None:
         req_headers["Content-Type"] = "application/json"
     if headers:
@@ -87,15 +90,14 @@ def ping_openai_chat(base_url: str, api_key: str, model: str, retries: int = 2) 
 
 
 def get_anymodel_catalog_free_ids() -> set[str]:
-    """Пробует извлечь ID бесплатных моделей из HTML и JS-бандлов страницы каталога AnyModel."""
+    """Резервный поиск ID бесплатных моделей на странице и в JS-бандлах каталога AnyModel."""
     free_ids: set[str] = set()
     try:
         html = http_text("https://anymodel.org/app/model-catalog", timeout=25)
         sources = [html]
 
-        # Подтягиваем внешние JS-скрипты со страницы каталога (если каталог собирается в бандле)
         script_urls = re.findall(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', html, re.IGNORECASE)
-        for s_url in script_urls[:8]:
+        for s_url in script_urls[:10]:
             if s_url.startswith("/"):
                 full_url = f"https://anymodel.org{s_url}"
             elif s_url.startswith("http"):
@@ -112,50 +114,80 @@ def get_anymodel_catalog_free_ids() -> set[str]:
                 mid = match.group(1)
                 if mid == "am/free":
                     continue
-                start = max(0, match.start() - 180)
-                end = min(len(blob), match.end() + 300)
+                start = max(0, match.start() - 220)
+                end = min(len(blob), match.end() + 350)
                 chunk = blob[start:end].lower()
                 if (
-                    '"isfree":true' in chunk
+                    '"input":0' in chunk and '"output":0' in chunk
+                    or "input:0" in chunk and "output:0" in chunk
+                    or '"isfree":true' in chunk
                     or "isfree:!0" in chunk
                     or '"free":true' in chunk
                     or "free:!0" in chunk
-                    or '"inputprice":0' in chunk
-                    or '"prompt":"0"' in chunk
-                    or '"prompt":0,' in chunk
-                    or '"prompt":0}' in chunk
-                    or "бесплатн" in chunk
                 ):
                     free_ids.add(mid)
     except Exception as e:
-        print(f"Warning: could not parse AnyModel catalog: {e}", flush=True)
+        print(f"Warning: could not parse AnyModel catalog HTML/JS: {e}", flush=True)
     return free_ids
+
+
+def is_zero_val(val) -> bool:
+    if val is None or isinstance(val, bool):
+        return False
+    try:
+        return float(val) == 0.0
+    except (ValueError, TypeError):
+        return False
 
 
 def is_anymodel_free(model_obj: dict, catalog_free: set[str]) -> bool:
     model_id = (model_obj.get("id") or "").strip()
     if not model_id or model_id == "am/free":
         return False
-    if model_id in catalog_free:
+
+    # 1. Основной критерий из AnyModel API: billing.coefficient.input == 0 и output == 0
+    billing = model_obj.get("billing")
+    if isinstance(billing, dict):
+        coeff = billing.get("coefficient")
+        if isinstance(coeff, dict) and "input" in coeff and "output" in coeff:
+            if is_zero_val(coeff.get("input")) and is_zero_val(coeff.get("output")):
+                return True
+
+    # 2. Альтернативный формат pricing (если используется в /v1/models)
+    pricing = model_obj.get("pricing")
+    if isinstance(pricing, dict) and "prompt" in pricing and "completion" in pricing:
+        if is_zero_val(pricing.get("prompt")) and is_zero_val(pricing.get("completion")):
+            return True
+
+    # 3. Явные флаги или совпадение с каталогом
+    if model_obj.get("is_free") is True or model_obj.get("isFree") is True or model_obj.get("free") is True:
         return True
-    if "free" in model_id.lower():
+    if model_id in catalog_free or "free" in model_id.lower():
         return True
 
-    desc = str(model_obj.get("description") or "").lower()
-    if any(marker in desc for marker in ("free tier", "free model", "бесплатн")):
-        return True
-
-    pricing = model_obj.get("pricing") or {}
-    if isinstance(pricing, dict) and "prompt" in pricing and pricing["prompt"] is not None:
-        raw_prompt = str(pricing["prompt"]).strip()
-        raw_comp = str(pricing.get("completion", "")).strip()
-        if raw_prompt != "" and raw_comp != "":
-            try:
-                if float(raw_prompt) == 0.0 and float(raw_comp) == 0.0:
-                    return True
-            except ValueError:
-                pass
     return False
+
+
+def fetch_anymodel_models_list() -> list[dict]:
+    """Пробует получить расширенный список с billing.coefficient, при неудаче берёт /v1/models."""
+    auth_headers = {
+        "Authorization": f"Bearer {ANYMODEL_API_KEY}",
+        "Referer": "https://anymodel.org/app/model-catalog",
+        "Origin": "https://anymodel.org",
+    }
+    try:
+        me_data = http_json("https://anymodel.org/api/me/models?kinds=llm", headers=auth_headers, timeout=25)
+        items = me_data.get("data")
+        if isinstance(items, list) and items:
+            print(f"[AnyModel] Loaded {len(items)} models from /api/me/models?kinds=llm", flush=True)
+            return items
+    except Exception as e:
+        print(f"[AnyModel] /api/me/models unavailable ({e}), falling back to /v1/models", flush=True)
+
+    v1_data = http_json("https://anymodel.org/v1/models", headers={"Authorization": f"Bearer {ANYMODEL_API_KEY}"}, timeout=25)
+    items = v1_data.get("data") or []
+    print(f"[AnyModel] Loaded {len(items)} models from /v1/models", flush=True)
+    return items
 
 
 def fetch_google_free_models() -> dict[str, dict]:
@@ -206,16 +238,16 @@ def fetch_google_free_models() -> dict[str, dict]:
 
 
 def fetch_anymodel_free_models() -> dict[str, dict]:
-    """Анализирует модели AnyModel, выделяет бесплатные и проверяет доступность."""
+    """Отбирает бесплатные модели AnyModel (input=0, output=0) и проверяет их пингом."""
     if not ANYMODEL_API_KEY:
         return {}
-    data = http_json(
-        "https://anymodel.org/v1/models",
-        headers={"Authorization": f"Bearer {ANYMODEL_API_KEY}"},
-    )
-    catalog_free = get_anymodel_catalog_free_ids()
-    all_models = data.get("data") or []
-    print(f"[AnyModel] Total models in /v1/models: {len(all_models)}, catalog free hints: {len(catalog_free)}", flush=True)
+
+    all_models = fetch_anymodel_models_list()
+    has_billing = any(isinstance(m.get("billing"), dict) for m in all_models)
+    catalog_free = set() if has_billing else get_anymodel_catalog_free_ids()
+
+    if not has_billing:
+        print(f"[AnyModel] Billing fields absent in response, catalog fallback hits: {len(catalog_free)}", flush=True)
 
     candidates = {}
     for m in all_models:
@@ -226,17 +258,20 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
         if any(skip in low for skip in SKIP_KEYWORDS):
             continue
 
+        caps = m.get("capabilities")
+        if isinstance(caps, dict) and (caps.get("imageOutput") is True or caps.get("audioOutput") is True):
+            continue
+
         free_flag = is_anymodel_free(m, catalog_free)
         in_env = model_id in ENV_MODELS
 
-        # Проверяем бесплатные модели и модели из .env, чтобы не упустить ни бесплатные обновления, ни сбои конфига
         if not (free_flag or in_env):
             continue
 
         candidates[model_id] = {
             "provider": "AnyModel",
             "model": model_id,
-            "display_name": m.get("name", model_id),
+            "display_name": m.get("display_name") or m.get("name") or model_id,
             "context": m.get("context_length"),
             "in_env": in_env,
             "is_free": free_flag,
