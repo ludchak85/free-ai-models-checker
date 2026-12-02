@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 SNAPSHOT_PATH = Path("models_snapshot.json")
+MAX_CONSECUTIVE_MISSES = 3
 
 GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 ANYMODEL_API_KEY = os.getenv("NEMOTRON_LIGHTNING_API_KEY", "").strip()
@@ -145,7 +146,6 @@ def is_anymodel_free(model_obj: dict, catalog_free: set[str]) -> bool:
     if not model_id or model_id == "am/free":
         return False
 
-    # 1. Основной критерий из AnyModel API: billing.coefficient.input == 0 и output == 0
     billing = model_obj.get("billing")
     if isinstance(billing, dict):
         coeff = billing.get("coefficient")
@@ -153,13 +153,11 @@ def is_anymodel_free(model_obj: dict, catalog_free: set[str]) -> bool:
             if is_zero_val(coeff.get("input")) and is_zero_val(coeff.get("output")):
                 return True
 
-    # 2. Альтернативный формат pricing (если используется в /v1/models)
     pricing = model_obj.get("pricing")
     if isinstance(pricing, dict) and "prompt" in pricing and "completion" in pricing:
         if is_zero_val(pricing.get("prompt")) and is_zero_val(pricing.get("completion")):
             return True
 
-    # 3. Явные флаги или совпадение с каталогом
     if model_obj.get("is_free") is True or model_obj.get("isFree") is True or model_obj.get("free") is True:
         return True
     if model_id in catalog_free or "free" in model_id.lower():
@@ -321,34 +319,57 @@ def send_telegram(text: str) -> None:
 
 
 def main() -> None:
-    old_snapshot = {}
+    old_snapshot: dict[str, dict] = {}
     if SNAPSHOT_PATH.exists():
         old_snapshot = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
 
-    current_free: dict[str, dict] = {}
-    current_free.update(fetch_google_free_models())
-    current_free.update(fetch_anymodel_free_models())
+    pinged_ok: dict[str, dict] = {}
+    pinged_ok.update(fetch_google_free_models())
+    pinged_ok.update(fetch_anymodel_free_models())
 
-    added_free = [k for k in current_free if k not in old_snapshot]
-    removed_free = [k for k in old_snapshot if k not in current_free]
+    next_snapshot: dict[str, dict] = {}
+    added_free: list[str] = []
+    removed_free: list[str] = []
 
-    SNAPSHOT_PATH.write_text(json.dumps(current_free, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 1. Все модели, которые сейчас ответили OK
+    for key, meta in pinged_ok.items():
+        record = dict(meta)
+        record["miss_count"] = 0
+        next_snapshot[key] = record
+        if key not in old_snapshot:
+            added_free.append(key)
+
+    # 2. Модели из прошлого снапшота, которые в этом прогоне не ответили OK
+    for key, old_meta in old_snapshot.items():
+        if key in next_snapshot:
+            continue
+        misses = int(old_meta.get("miss_count", 0)) + 1
+        if misses < MAX_CONSECUTIVE_MISSES:
+            kept = dict(old_meta)
+            kept["miss_count"] = misses
+            next_snapshot[key] = kept
+            print(f"[Snapshot] Keeping {key} (miss {misses}/{MAX_CONSECUTIVE_MISSES})", flush=True)
+        else:
+            removed_free.append(key)
+            print(f"[Snapshot] Removing {key} after {misses} consecutive misses", flush=True)
+
+    SNAPSHOT_PATH.write_text(json.dumps(next_snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if not added_free and not removed_free:
-        print(f"No free model changes. Total active free models: {len(current_free)}", flush=True)
+        print(f"No confirmed free model changes. Tracked active models: {len(next_snapshot)}", flush=True)
         return
 
     lines = ["<b>Обновление бесплатных LLM-моделей</b>\n"]
     if added_free:
         lines.append("<b>Новые бесплатные модели (можно добавить в .env):</b>")
         for k in added_free:
-            item = current_free[k]
+            item = next_snapshot[k]
             ctx = f" ({item['context']} ctx)" if item.get("context") else ""
             env_mark = " [в .env]" if item.get("in_env") else ""
             lines.append(f"+ [{item['provider']}] <code>{item['model']}</code>{ctx}{env_mark}")
         lines.append("")
     if removed_free:
-        lines.append("<b>Больше не доступны бесплатно:</b>")
+        lines.append(f"<b>Больше не доступны бесплатно ({MAX_CONSECUTIVE_MISSES} прогона подряд):</b>")
         for k in removed_free:
             item = old_snapshot[k]
             env_mark = " [была в .env]" if item.get("in_env") else ""
