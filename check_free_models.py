@@ -16,17 +16,6 @@ ANYMODEL_API_KEY = os.getenv("NEMOTRON_LIGHTNING_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-ENV_MODELS = {
-    "cc/claude-opus-5-5",
-    "am/nemotron-3-ultra-550b-a55b",
-    "am/nemotron-3.5-lightning-30b-a3b",
-    "am/laguna-xs-2.1",
-    "ds/deepseek-v4-pro",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-    "gemma-4-31b-it",
-}
-
 SKIP_KEYWORDS = (
     "embedding",
     "imagen",
@@ -95,10 +84,10 @@ def get_anymodel_catalog_free_ids() -> set[str]:
     """Резервный поиск ID бесплатных моделей на странице и в JS-бандлах каталога AnyModel."""
     free_ids: set[str] = set()
     try:
-        html = http_text("https://anymodel.org/app/model-catalog", timeout=25)
-        sources = [html]
+        html_text = http_text("https://anymodel.org/app/model-catalog", timeout=25)
+        sources = [html_text]
 
-        script_urls = re.findall(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', html, re.IGNORECASE)
+        script_urls = re.findall(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', html_text, re.IGNORECASE)
         for s_url in script_urls[:10]:
             if s_url.startswith("/"):
                 full_url = f"https://anymodel.org{s_url}"
@@ -213,7 +202,6 @@ def fetch_google_free_models() -> dict[str, dict]:
             "model": model_id,
             "display_name": m.get("displayName", model_id),
             "context": m.get("inputTokenLimit"),
-            "in_env": model_id in ENV_MODELS,
             "vision": True,
         }
 
@@ -262,21 +250,17 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
         if isinstance(caps, dict) and (caps.get("imageOutput") is True or caps.get("audioOutput") is True):
             continue
 
-        free_flag = is_anymodel_free(m, catalog_free)
-        in_env = model_id in ENV_MODELS
-        vision_flag = bool(caps.get("vision")) if isinstance(caps, dict) and "vision" in caps else True
-
-        if not (free_flag or in_env):
+        if not is_anymodel_free(m, catalog_free):
             continue
+
+        vision_flag = bool(caps.get("vision")) if isinstance(caps, dict) and "vision" in caps else True
 
         candidates[model_id] = {
             "provider": "AnyModel",
             "model": model_id,
             "display_name": m.get("display_name") or m.get("name") or model_id,
             "context": m.get("context_length"),
-            "in_env": in_env,
             "vision": vision_flag,
-            "is_free": free_flag,
         }
 
     found = {}
@@ -288,10 +272,9 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
         for fut in concurrent.futures.as_completed(future_map):
             mid, meta = future_map[fut]
             ok, status = fut.result()
-            print(f"[AnyModel] {mid} (free={meta['is_free']}, env={meta['in_env']}): {status}", flush=True)
-            if ok and meta["is_free"]:
-                clean_meta = {k: v for k, v in meta.items() if k != "is_free"}
-                found[f"anymodel:{mid}"] = clean_meta
+            print(f"[AnyModel] {mid}: {status}", flush=True)
+            if ok:
+                found[f"anymodel:{mid}"] = meta
     return found
 
 
@@ -391,16 +374,14 @@ def main() -> None:
         for k in added_free:
             item = next_snapshot[k]
             ctx = f" | {item['context']} ctx" if item.get("context") else ""
-            env_mark = " | уже в .env" if item.get("in_env") else ""
-            header = f"<i>[{html.escape(item['provider'])}{html.escape(ctx)}{html.escape(env_mark)}]</i>"
+            header = f"<i>[{html.escape(item['provider'])}{html.escape(ctx)}]</i>"
             blocks.append(f"{header}\n{format_env_snippet(item)}")
 
     if removed_free:
         removed_lines = [f"<b>Больше не доступны бесплатно ({MAX_CONSECUTIVE_MISSES} прогона подряд):</b>"]
         for k in removed_free:
             item = old_snapshot[k]
-            env_mark = " [была в .env]" if item.get("in_env") else ""
-            removed_lines.append(f"- [{html.escape(item['provider'])}] <code>{html.escape(item['model'])}</code>{env_mark}")
+            removed_lines.append(f"- [{html.escape(item['provider'])}] <code>{html.escape(item['model'])}</code>")
         blocks.append("\n".join(removed_lines))
 
     print("\n\n".join(blocks), flush=True)
