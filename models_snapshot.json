@@ -1,11 +1,4 @@
 {
-  "google:gemini-flash-lite-latest": {
-    "provider": "Google AI Studio",
-    "model": "gemini-flash-lite-latest",
-    "display_name": "Gemini Flash-Lite Latest",
-    "context": 1048576,
-    "in_env": false
-  },
   "google:gemma-4-26b-a4b-it": {
     "provider": "Google AI Studio",
     "model": "gemma-4-26b-a4b-it",
@@ -13,10 +6,17 @@
     "context": 262144,
     "in_env": false
   },
-  "google:gemini-3.1-flash-lite": {
+  "google:gemini-flash-lite-latest": {
     "provider": "Google AI Studio",
-    "model": "gemini-3.1-flash-lite",
-    "display_name": "Gemini 3.1 Flash Lite",
+    "model": "gemini-flash-lite-latest",
+    "display_name": "Gemini Flash-Lite Latest",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-3-flash-preview": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3-flash-preview",
+    "display_name": "Gemini 3 Flash Preview",
     "context": 1048576,
     "in_env": false
   },
@@ -27,6 +27,13 @@
     "context": 1048576,
     "in_env": false
   },
+  "google:gemini-3.1-flash-lite": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.1-flash-lite",
+    "display_name": "Gemini 3.1 Flash Lite",
+    "context": 1048576,
+    "in_env": false
+  },
   "google:gemini-3.5-flash-lite": {
     "provider": "Google AI Studio",
     "model": "gemini-3.5-flash-lite",
@@ -34,17 +41,31 @@
     "context": 1048576,
     "in_env": true
   },
-  "google:gemini-3-flash-preview": {
+  "google:gemma-4-31b-it": {
     "provider": "Google AI Studio",
-    "model": "gemini-3-flash-preview",
-    "display_name": "Gemini 3 Flash Preview",
-    "context": 1048576,
-    "in_env": false
+    "model": "gemma-4-31b-it",
+    "display_name": "Gemma 4 31B IT",
+    "context": 262144,
+    "in_env": true
   },
   "google:gemini-3.5-flash": {
     "provider": "Google AI Studio",
     "model": "gemini-3.5-flash",
     "display_name": "Gemini 3.5 Flash",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-3.6-flash": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.6-flash",
+    "display_name": "Gemini 3.6 Flash",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-4-hydrogen": {
+    "provider": "Google AI Studio",
+    "model": "gemini-4-hydrogen",
+    "display_name": "Gemini 4 Hydrogen",
     "context": 1048576,
     "in_env": false
   }
