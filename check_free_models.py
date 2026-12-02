@@ -13,20 +13,30 @@ ANYMODEL_API_KEY = os.getenv("NEMOTRON_LIGHTNING_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Твои рабочие модели из .env, которые нужно отслеживать всегда
-WATCHED_ANYMODEL = {
+# Справочно твои модели из .env (чтобы помечать в отчёте, какие уже добавлены в конфиг)
+ENV_MODELS = {
     "cc/claude-opus-5-5",
     "am/nemotron-3-ultra-550b-a55b",
     "am/nemotron-3.5-lightning-30b-a3b",
     "am/laguna-xs-2.1",
     "ds/deepseek-v4-pro",
-}
-
-WATCHED_GOOGLE = {
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
     "gemma-4-31b-it",
 }
+
+SKIP_KEYWORDS = (
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "aqa",
+    "bisheng",
+    "transcribe",
+    "robotics",
+    "audio",
+    "lyria",
+)
 
 
 def http_text(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 20) -> str:
@@ -46,7 +56,7 @@ def http_json(url: str, headers: dict | None = None, payload: dict | None = None
 
 
 def ping_openai_chat(base_url: str, api_key: str, model: str) -> tuple[bool, str]:
-    """Проверяет, отвечает ли модель реально без оплаты и 429/404."""
+    """Проверяет, отвечает ли модель реально без оплаты и ошибок."""
     url = f"{base_url.rstrip('/')}/chat/completions"
     payload = {
         "model": model,
@@ -69,11 +79,10 @@ def get_anymodel_catalog_free_ids() -> set[str]:
     free_ids: set[str] = set()
     try:
         html = http_text("https://anymodel.org/app/model-catalog", timeout=20)
-        # Ищем JSON-объекты моделей внутри Next.js/HTML страницы каталога
-        # В каталоге бесплатные модели имеют цену 0 / isFree / free: true
         for match in re.finditer(r'"id"\s*:\s*"([a-z0-9_-]+/[a-z0-9._-]+)"', html, re.IGNORECASE):
             mid = match.group(1)
-            # Берём окно вокруг найденного id и проверяем признаки бесплатности
+            if mid == "am/free":
+                continue
             start = max(0, match.start() - 120)
             end = min(len(html), match.end() + 260)
             chunk = html[start:end].lower()
@@ -85,67 +94,14 @@ def get_anymodel_catalog_free_ids() -> set[str]:
                 or '"prompt":0,' in chunk
                 or '"prompt":0}' in chunk
             ):
-                if mid != "am/free":
-                    free_ids.add(mid)
+                free_ids.add(mid)
     except Exception as e:
-        print(f"Warning: could not parse AnyModel catalog HTML: {e}")
+        print(f"Warning: could not parse AnyModel catalog HTML: {e}", flush=True)
     return free_ids
 
 
-def fetch_anymodel_models() -> dict[str, dict]:
-    if not ANYMODEL_API_KEY:
-        return {}
-    data = http_json(
-        "https://anymodel.org/v1/models",
-        headers={"Authorization": f"Bearer {ANYMODEL_API_KEY}"},
-    )
-    catalog_free = get_anymodel_catalog_free_ids()
-    candidates = {}
-
-    for m in data.get("data", []):
-        model_id = m.get("id", "")
-        if not model_id or model_id == "am/free":
-            continue
-
-        pricing = m.get("pricing") or {}
-        # Считаем бесплатной только если цена явно задана как 0 (не None и не пусто)
-        has_explicit_zero_price = (
-            "prompt" in pricing
-            and pricing["prompt"] is not None
-            and str(pricing["prompt"]).strip() != ""
-            and float(pricing["prompt"]) == 0
-            and float(pricing.get("completion", 0) or 0) == 0
-        )
-        is_free = has_explicit_zero_price or ("free" in model_id.lower()) or (model_id in catalog_free)
-        is_watched = model_id in WATCHED_ANYMODEL
-
-        if not (is_free or is_watched):
-            continue
-
-        candidates[model_id] = {
-            "provider": "AnyModel",
-            "model": model_id,
-            "display_name": m.get("name", model_id),
-            "context": m.get("context_length"),
-            "tag": "free" if is_free else "env",
-        }
-
-    found = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        future_map = {
-            pool.submit(ping_openai_chat, "https://anymodel.org/v1", ANYMODEL_API_KEY, mid): (mid, meta)
-            for mid, meta in candidates.items()
-        }
-        for fut in concurrent.futures.as_completed(future_map):
-            mid, meta = future_map[fut]
-            ok, status = fut.result()
-            print(f"[AnyModel] {mid} ({meta['tag']}): {status}", flush=True)
-            if ok:
-                found[f"anymodel:{mid}"] = meta
-    return found
-
-
-def fetch_google_models() -> dict[str, dict]:
+def fetch_google_free_models() -> dict[str, dict]:
+    """Проверяет весь список моделей Google AI Studio и отбирает рабочие бесплатные."""
     if not GOOGLE_API_KEY:
         return {}
     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GOOGLE_API_KEY}"
@@ -157,20 +113,10 @@ def fetch_google_models() -> dict[str, dict]:
         if "generateContent" not in methods:
             continue
         model_id = m.get("name", "").replace("models/", "")
-        low = model_id.lower()
-
-        # Отсекаем спецмодели, аудио, картинки, видео и старые версии
-        if any(skip in low for skip in ("embedding", "imagen", "veo", "tts", "aqa", "bisheng", "transcribe", "robotics", "audio")):
+        if not model_id:
             continue
-
-        is_watched = model_id in WATCHED_GOOGLE
-        # Из новых проверяем только свежие семейства gemini-3 / gemma-4 без привязки к датам-снапшотам
-        is_new_candidate = (
-            (low.startswith("gemini-3") or low.startswith("gemma-4"))
-            and not re.search(r"-\d{3,4}$", low)
-        )
-
-        if not (is_watched or is_new_candidate):
+        low = model_id.lower()
+        if any(skip in low for skip in SKIP_KEYWORDS):
             continue
 
         candidates[model_id] = {
@@ -178,7 +124,7 @@ def fetch_google_models() -> dict[str, dict]:
             "model": model_id,
             "display_name": m.get("displayName", model_id),
             "context": m.get("inputTokenLimit"),
-            "tag": "env" if is_watched else "free-tier",
+            "in_env": model_id in ENV_MODELS,
         }
 
     found = {}
@@ -195,15 +141,66 @@ def fetch_google_models() -> dict[str, dict]:
         for fut in concurrent.futures.as_completed(future_map):
             mid, meta = future_map[fut]
             ok, status = fut.result()
-            print(f"[Google] {mid} ({meta['tag']}): {status}", flush=True)
+            print(f"[Google] {mid}: {status}", flush=True)
             if ok:
                 found[f"google:{mid}"] = meta
     return found
 
 
+def fetch_anymodel_free_models() -> dict[str, dict]:
+    """Анализирует каталог AnyModel, отбирает бесплатные модели и проверяет их доступность."""
+    if not ANYMODEL_API_KEY:
+        return {}
+    data = http_json(
+        "https://anymodel.org/v1/models",
+        headers={"Authorization": f"Bearer {ANYMODEL_API_KEY}"},
+    )
+    catalog_free = get_anymodel_catalog_free_ids()
+    candidates = {}
+
+    for m in data.get("data", []):
+        model_id = m.get("id", "")
+        if not model_id or model_id == "am/free":
+            continue
+
+        pricing = m.get("pricing") or {}
+        has_explicit_zero_price = (
+            "prompt" in pricing
+            and pricing["prompt"] is not None
+            and str(pricing["prompt"]).strip() != ""
+            and float(pricing["prompt"]) == 0
+            and float(pricing.get("completion", 0) or 0) == 0
+        )
+        is_free = has_explicit_zero_price or ("free" in model_id.lower()) or (model_id in catalog_free)
+        if not is_free:
+            continue
+
+        candidates[model_id] = {
+            "provider": "AnyModel",
+            "model": model_id,
+            "display_name": m.get("name", model_id),
+            "context": m.get("context_length"),
+            "in_env": model_id in ENV_MODELS,
+        }
+
+    found = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        future_map = {
+            pool.submit(ping_openai_chat, "https://anymodel.org/v1", ANYMODEL_API_KEY, mid): (mid, meta)
+            for mid, meta in candidates.items()
+        }
+        for fut in concurrent.futures.as_completed(future_map):
+            mid, meta = future_map[fut]
+            ok, status = fut.result()
+            print(f"[AnyModel] {mid}: {status}", flush=True)
+            if ok:
+                found[f"anymodel:{mid}"] = meta
+    return found
+
+
 def send_telegram(text: str) -> None:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        print("Telegram credentials not set, skipping notification.")
+        print("Telegram credentials not set, skipping notification.", flush=True)
         return
 
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -233,36 +230,38 @@ def main() -> None:
     if SNAPSHOT_PATH.exists():
         old_snapshot = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
 
-    current = {}
-    current.update(fetch_google_models())
-    current.update(fetch_anymodel_models())
+    # При каждом запуске анализируем весь список и сохраняем только рабочие бесплатные модели
+    current_free: dict[str, dict] = {}
+    current_free.update(fetch_google_free_models())
+    current_free.update(fetch_anymodel_free_models())
 
-    added = [k for k in current if k not in old_snapshot]
-    removed = [k for k in old_snapshot if k not in current]
+    added_free = [k for k in current_free if k not in old_snapshot]
+    removed_free = [k for k in old_snapshot if k not in current_free]
 
-    SNAPSHOT_PATH.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    SNAPSHOT_PATH.write_text(json.dumps(current_free, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    if not added and not removed:
-        print(f"No changes. Total active models: {len(current)}")
+    if not added_free and not removed_free:
+        print(f"No free model changes. Total active free models: {len(current_free)}", flush=True)
         return
 
-    lines = ["<b>Обновление LLM-моделей</b>\n"]
-    if added:
-        lines.append("<b>Доступны / добавлены:</b>")
-        for k in added:
-            item = current[k]
+    lines = ["<b>Обновление бесплатных LLM-моделей</b>\n"]
+    if added_free:
+        lines.append("<b>Новые бесплатные модели (можно добавить в .env):</b>")
+        for k in added_free:
+            item = current_free[k]
             ctx = f" ({item['context']} ctx)" if item.get("context") else ""
-            tag = f" [{item['tag']}]" if item.get("tag") else ""
-            lines.append(f"+ [{item['provider']}]{tag} <code>{item['model']}</code>{ctx}")
+            env_mark = " [в .env]" if item.get("in_env") else ""
+            lines.append(f"+ [{item['provider']}] <code>{item['model']}</code>{ctx}{env_mark}")
         lines.append("")
-    if removed:
-        lines.append("<b>Больше не доступны:</b>")
-        for k in removed:
+    if removed_free:
+        lines.append("<b>Больше не доступны бесплатно:</b>")
+        for k in removed_free:
             item = old_snapshot[k]
-            lines.append(f"- [{item['provider']}] <code>{item['model']}</code>")
+            env_mark = " [была в .env]" if item.get("in_env") else ""
+            lines.append(f"- [{item['provider']}] <code>{item['model']}</code>{env_mark}")
 
     message = "\n".join(lines)
-    print(message)
+    print(message, flush=True)
     send_telegram(message)
 
 
