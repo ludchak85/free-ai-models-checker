@@ -1,0 +1,51 @@
+{
+  "google:gemini-flash-lite-latest": {
+    "provider": "Google AI Studio",
+    "model": "gemini-flash-lite-latest",
+    "display_name": "Gemini Flash-Lite Latest",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemma-4-26b-a4b-it": {
+    "provider": "Google AI Studio",
+    "model": "gemma-4-26b-a4b-it",
+    "display_name": "Gemma 4 26B A4B IT",
+    "context": 262144,
+    "in_env": false
+  },
+  "google:gemini-3.1-flash-lite": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.1-flash-lite",
+    "display_name": "Gemini 3.1 Flash Lite",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-3.1-flash-lite-preview": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.1-flash-lite-preview",
+    "display_name": "Gemini 3.1 Flash Lite Preview",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-3.5-flash-lite": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.5-flash-lite",
+    "display_name": "Gemini 3.5 Flash Lite",
+    "context": 1048576,
+    "in_env": true
+  },
+  "google:gemini-3-flash-preview": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3-flash-preview",
+    "display_name": "Gemini 3 Flash Preview",
+    "context": 1048576,
+    "in_env": false
+  },
+  "google:gemini-3.5-flash": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.5-flash",
+    "display_name": "Gemini 3.5 Flash",
+    "context": 1048576,
+    "in_env": false
+  }
+}
