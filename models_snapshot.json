@@ -1,11 +1,4 @@
 {
-  "google:gemma-4-26b-a4b-it": {
-    "provider": "Google AI Studio",
-    "model": "gemma-4-26b-a4b-it",
-    "display_name": "Gemma 4 26B A4B IT",
-    "context": 262144,
-    "in_env": false
-  },
   "google:gemini-flash-lite-latest": {
     "provider": "Google AI Studio",
     "model": "gemini-flash-lite-latest",
@@ -41,32 +34,39 @@
     "context": 1048576,
     "in_env": true
   },
-  "google:gemma-4-31b-it": {
-    "provider": "Google AI Studio",
-    "model": "gemma-4-31b-it",
-    "display_name": "Gemma 4 31B IT",
+  "anymodel:am/nemotron-3.5-lightning-30b-a3b": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3.5-lightning-30b-a3b",
+    "display_name": "Nemotron 3.5 Lightning 30B A3B",
+    "context": 1048576,
+    "in_env": true
+  },
+  "anymodel:am/nemotron-3-ultra-550b-a55b": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3-ultra-550b-a55b",
+    "display_name": "Nemotron 3 Ultra",
+    "context": 1048576,
+    "in_env": true
+  },
+  "anymodel:am/laguna-xs-2.1": {
+    "provider": "AnyModel",
+    "model": "am/laguna-xs-2.1",
+    "display_name": "Laguna XS 2.1",
     "context": 262144,
     "in_env": true
   },
-  "google:gemini-3.5-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.5-flash",
-    "display_name": "Gemini 3.5 Flash",
-    "context": 1048576,
+  "anymodel:am/riva-translate-4b-instruct-v2": {
+    "provider": "AnyModel",
+    "model": "am/riva-translate-4b-instruct-v2",
+    "display_name": "Riva Translate 4B Instruct v2",
+    "context": 8192,
     "in_env": false
   },
-  "google:gemini-3.6-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.6-flash",
-    "display_name": "Gemini 3.6 Flash",
-    "context": 1048576,
-    "in_env": false
-  },
-  "google:gemini-4-hydrogen": {
-    "provider": "Google AI Studio",
-    "model": "gemini-4-hydrogen",
-    "display_name": "Gemini 4 Hydrogen",
-    "context": 1048576,
+  "anymodel:am/nemotron-3-nano-omni-30b-a3b-reasoning": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "display_name": "Nemotron 3 Nano Omni 30B A3B Reasoning",
+    "context": 262144,
     "in_env": false
   }
 }
