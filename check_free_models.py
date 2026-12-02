@@ -2,6 +2,7 @@ import concurrent.futures
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -13,7 +14,6 @@ ANYMODEL_API_KEY = os.getenv("NEMOTRON_LIGHTNING_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Справочно твои модели из .env (чтобы помечать в отчёте, какие уже добавлены в конфиг)
 ENV_MODELS = {
     "cc/claude-opus-5-5",
     "am/nemotron-3-ultra-550b-a55b",
@@ -36,10 +36,12 @@ SKIP_KEYWORDS = (
     "robotics",
     "audio",
     "lyria",
+    "whisper",
+    "moderation",
 )
 
 
-def http_text(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 20) -> str:
+def http_text(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 25) -> str:
     req_headers = {"User-Agent": "Mozilla/5.0 (compatible; ModelWatcher/1.0)"}
     if payload is not None:
         req_headers["Content-Type"] = "application/json"
@@ -51,11 +53,11 @@ def http_text(url: str, headers: dict | None = None, payload: dict | None = None
         return resp.read().decode("utf-8", errors="replace")
 
 
-def http_json(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 20) -> dict:
+def http_json(url: str, headers: dict | None = None, payload: dict | None = None, timeout: int = 25) -> dict:
     return json.loads(http_text(url, headers=headers, payload=payload, timeout=timeout))
 
 
-def ping_openai_chat(base_url: str, api_key: str, model: str) -> tuple[bool, str]:
+def ping_openai_chat(base_url: str, api_key: str, model: str, retries: int = 2) -> tuple[bool, str]:
     """Проверяет, отвечает ли модель реально без оплаты и ошибок."""
     url = f"{base_url.rstrip('/')}/chat/completions"
     payload = {
@@ -64,44 +66,100 @@ def ping_openai_chat(base_url: str, api_key: str, model: str) -> tuple[bool, str
         "max_tokens": 8,
         "temperature": 0,
     }
-    try:
-        res = http_json(url, headers={"Authorization": f"Bearer {api_key}"}, payload=payload, timeout=20)
-        choices = res.get("choices") or []
-        return (True, "OK") if choices else (False, "empty_choices")
-    except urllib.error.HTTPError as e:
-        return False, f"HTTP {e.code}"
-    except Exception as e:
-        return False, str(e)[:60]
+    for attempt in range(retries + 1):
+        try:
+            res = http_json(url, headers={"Authorization": f"Bearer {api_key}"}, payload=payload, timeout=25)
+            choices = res.get("choices") or []
+            if choices:
+                return True, "OK"
+            return False, "empty_choices"
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < retries:
+                time.sleep(2.5 * (attempt + 1))
+                continue
+            return False, f"HTTP {e.code}"
+        except Exception as e:
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return False, str(e)[:60]
+    return False, "unknown_error"
 
 
 def get_anymodel_catalog_free_ids() -> set[str]:
-    """Извлекает ID бесплатных моделей со страницы каталога AnyModel."""
+    """Пробует извлечь ID бесплатных моделей из HTML и JS-бандлов страницы каталога AnyModel."""
     free_ids: set[str] = set()
     try:
-        html = http_text("https://anymodel.org/app/model-catalog", timeout=20)
-        for match in re.finditer(r'"id"\s*:\s*"([a-z0-9_-]+/[a-z0-9._-]+)"', html, re.IGNORECASE):
-            mid = match.group(1)
-            if mid == "am/free":
+        html = http_text("https://anymodel.org/app/model-catalog", timeout=25)
+        sources = [html]
+
+        # Подтягиваем внешние JS-скрипты со страницы каталога (если каталог собирается в бандле)
+        script_urls = re.findall(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', html, re.IGNORECASE)
+        for s_url in script_urls[:8]:
+            if s_url.startswith("/"):
+                full_url = f"https://anymodel.org{s_url}"
+            elif s_url.startswith("http"):
+                full_url = s_url
+            else:
                 continue
-            start = max(0, match.start() - 120)
-            end = min(len(html), match.end() + 260)
-            chunk = html[start:end].lower()
-            if (
-                '"isfree":true' in chunk
-                or '"free":true' in chunk
-                or '"inputprice":0' in chunk
-                or '"prompt":"0"' in chunk
-                or '"prompt":0,' in chunk
-                or '"prompt":0}' in chunk
-            ):
-                free_ids.add(mid)
+            try:
+                sources.append(http_text(full_url, timeout=20))
+            except Exception:
+                continue
+
+        for blob in sources:
+            for match in re.finditer(r'["\']([a-z0-9_-]+/[a-z0-9._-]+)["\']', blob, re.IGNORECASE):
+                mid = match.group(1)
+                if mid == "am/free":
+                    continue
+                start = max(0, match.start() - 180)
+                end = min(len(blob), match.end() + 300)
+                chunk = blob[start:end].lower()
+                if (
+                    '"isfree":true' in chunk
+                    or "isfree:!0" in chunk
+                    or '"free":true' in chunk
+                    or "free:!0" in chunk
+                    or '"inputprice":0' in chunk
+                    or '"prompt":"0"' in chunk
+                    or '"prompt":0,' in chunk
+                    or '"prompt":0}' in chunk
+                    or "бесплатн" in chunk
+                ):
+                    free_ids.add(mid)
     except Exception as e:
-        print(f"Warning: could not parse AnyModel catalog HTML: {e}", flush=True)
+        print(f"Warning: could not parse AnyModel catalog: {e}", flush=True)
     return free_ids
 
 
+def is_anymodel_free(model_obj: dict, catalog_free: set[str]) -> bool:
+    model_id = (model_obj.get("id") or "").strip()
+    if not model_id or model_id == "am/free":
+        return False
+    if model_id in catalog_free:
+        return True
+    if "free" in model_id.lower():
+        return True
+
+    desc = str(model_obj.get("description") or "").lower()
+    if any(marker in desc for marker in ("free tier", "free model", "бесплатн")):
+        return True
+
+    pricing = model_obj.get("pricing") or {}
+    if isinstance(pricing, dict) and "prompt" in pricing and pricing["prompt"] is not None:
+        raw_prompt = str(pricing["prompt"]).strip()
+        raw_comp = str(pricing.get("completion", "")).strip()
+        if raw_prompt != "" and raw_comp != "":
+            try:
+                if float(raw_prompt) == 0.0 and float(raw_comp) == 0.0:
+                    return True
+            except ValueError:
+                pass
+    return False
+
+
 def fetch_google_free_models() -> dict[str, dict]:
-    """Проверяет весь список моделей Google AI Studio и отбирает рабочие бесплатные."""
+    """Проверяет список моделей Google AI Studio и отбирает рабочие бесплатные."""
     if not GOOGLE_API_KEY:
         return {}
     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GOOGLE_API_KEY}"
@@ -128,7 +186,7 @@ def fetch_google_free_models() -> dict[str, dict]:
         }
 
     found = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         future_map = {
             pool.submit(
                 ping_openai_chat,
@@ -148,7 +206,7 @@ def fetch_google_free_models() -> dict[str, dict]:
 
 
 def fetch_anymodel_free_models() -> dict[str, dict]:
-    """Анализирует каталог AnyModel, отбирает бесплатные модели и проверяет их доступность."""
+    """Анализирует модели AnyModel, выделяет бесплатные и проверяет доступность."""
     if not ANYMODEL_API_KEY:
         return {}
     data = http_json(
@@ -156,23 +214,23 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
         headers={"Authorization": f"Bearer {ANYMODEL_API_KEY}"},
     )
     catalog_free = get_anymodel_catalog_free_ids()
-    candidates = {}
+    all_models = data.get("data") or []
+    print(f"[AnyModel] Total models in /v1/models: {len(all_models)}, catalog free hints: {len(catalog_free)}", flush=True)
 
-    for m in data.get("data", []):
-        model_id = m.get("id", "")
+    candidates = {}
+    for m in all_models:
+        model_id = (m.get("id") or "").strip()
         if not model_id or model_id == "am/free":
             continue
+        low = model_id.lower()
+        if any(skip in low for skip in SKIP_KEYWORDS):
+            continue
 
-        pricing = m.get("pricing") or {}
-        has_explicit_zero_price = (
-            "prompt" in pricing
-            and pricing["prompt"] is not None
-            and str(pricing["prompt"]).strip() != ""
-            and float(pricing["prompt"]) == 0
-            and float(pricing.get("completion", 0) or 0) == 0
-        )
-        is_free = has_explicit_zero_price or ("free" in model_id.lower()) or (model_id in catalog_free)
-        if not is_free:
+        free_flag = is_anymodel_free(m, catalog_free)
+        in_env = model_id in ENV_MODELS
+
+        # Проверяем бесплатные модели и модели из .env, чтобы не упустить ни бесплатные обновления, ни сбои конфига
+        if not (free_flag or in_env):
             continue
 
         candidates[model_id] = {
@@ -180,11 +238,12 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
             "model": model_id,
             "display_name": m.get("name", model_id),
             "context": m.get("context_length"),
-            "in_env": model_id in ENV_MODELS,
+            "in_env": in_env,
+            "is_free": free_flag,
         }
 
     found = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         future_map = {
             pool.submit(ping_openai_chat, "https://anymodel.org/v1", ANYMODEL_API_KEY, mid): (mid, meta)
             for mid, meta in candidates.items()
@@ -192,9 +251,10 @@ def fetch_anymodel_free_models() -> dict[str, dict]:
         for fut in concurrent.futures.as_completed(future_map):
             mid, meta = future_map[fut]
             ok, status = fut.result()
-            print(f"[AnyModel] {mid}: {status}", flush=True)
-            if ok:
-                found[f"anymodel:{mid}"] = meta
+            print(f"[AnyModel] {mid} (free={meta['is_free']}, env={meta['in_env']}): {status}", flush=True)
+            if ok and meta["is_free"]:
+                clean_meta = {k: v for k, v in meta.items() if k != "is_free"}
+                found[f"anymodel:{mid}"] = clean_meta
     return found
 
 
@@ -230,7 +290,6 @@ def main() -> None:
     if SNAPSHOT_PATH.exists():
         old_snapshot = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
 
-    # При каждом запуске анализируем весь список и сохраняем только рабочие бесплатные модели
     current_free: dict[str, dict] = {}
     current_free.update(fetch_google_free_models())
     current_free.update(fetch_anymodel_free_models())
