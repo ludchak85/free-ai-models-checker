@@ -7,6 +7,14 @@
     "vision": true,
     "miss_count": 0
   },
+  "google:gemma-4-26b-a4b-it": {
+    "provider": "Google AI Studio",
+    "model": "gemma-4-26b-a4b-it",
+    "display_name": "Gemma 4 26B A4B IT",
+    "context": 262144,
+    "vision": true,
+    "miss_count": 0
+  },
   "google:gemini-3-flash-preview": {
     "provider": "Google AI Studio",
     "model": "gemini-3-flash-preview",
@@ -47,22 +55,6 @@
     "vision": true,
     "miss_count": 0
   },
-  "google:gemini-3.6-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.6-flash",
-    "display_name": "Gemini 3.6 Flash",
-    "context": 1048576,
-    "vision": true,
-    "miss_count": 0
-  },
-  "google:gemini-3.7-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.7-flash",
-    "display_name": "Gemini 3.7 Flash",
-    "context": 1048576,
-    "vision": true,
-    "miss_count": 0
-  },
   "google:gemini-4-hydrogen": {
     "provider": "Google AI Studio",
     "model": "gemini-4-hydrogen",
@@ -71,11 +63,11 @@
     "vision": true,
     "miss_count": 0
   },
-  "anymodel:am/nemotron-3-ultra-550b-a55b": {
+  "anymodel:am/laguna-xs-2.1": {
     "provider": "AnyModel",
-    "model": "am/nemotron-3-ultra-550b-a55b",
-    "display_name": "Nemotron 3 Ultra",
-    "context": 1048576,
+    "model": "am/laguna-xs-2.1",
+    "display_name": "Laguna XS 2.1",
+    "context": 262144,
     "vision": false,
     "miss_count": 0
   },
@@ -87,19 +79,11 @@
     "vision": false,
     "miss_count": 0
   },
-  "anymodel:am/laguna-xs-2.1": {
+  "anymodel:am/nemotron-3-ultra-550b-a55b": {
     "provider": "AnyModel",
-    "model": "am/laguna-xs-2.1",
-    "display_name": "Laguna XS 2.1",
-    "context": 262144,
-    "vision": false,
-    "miss_count": 0
-  },
-  "anymodel:am/nemotron-3.5-content-safety": {
-    "provider": "AnyModel",
-    "model": "am/nemotron-3.5-content-safety",
-    "display_name": "Nemotron 3.5 Content Safety",
-    "context": 32768,
+    "model": "am/nemotron-3-ultra-550b-a55b",
+    "display_name": "Nemotron 3 Ultra",
+    "context": 1048576,
     "vision": false,
     "miss_count": 0
   },
@@ -111,6 +95,14 @@
     "vision": false,
     "miss_count": 0
   },
+  "anymodel:am/nemotron-3.5-content-safety": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3.5-content-safety",
+    "display_name": "Nemotron 3.5 Content Safety",
+    "context": 32768,
+    "vision": false,
+    "miss_count": 0
+  },
   "anymodel:am/nemotron-3-nano-omni-30b-a3b-reasoning": {
     "provider": "AnyModel",
     "model": "am/nemotron-3-nano-omni-30b-a3b-reasoning",
@@ -119,11 +111,19 @@
     "vision": true,
     "miss_count": 0
   },
-  "google:gemma-4-26b-a4b-it": {
+  "google:gemini-3.6-flash": {
     "provider": "Google AI Studio",
-    "model": "gemma-4-26b-a4b-it",
-    "display_name": "Gemma 4 26B A4B IT",
-    "context": 262144,
+    "model": "gemini-3.6-flash",
+    "display_name": "Gemini 3.6 Flash",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 1
+  },
+  "google:gemini-3.7-flash": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.7-flash",
+    "display_name": "Gemini 3.7 Flash",
+    "context": 1048576,
     "vision": true,
     "miss_count": 1
   },
@@ -133,21 +133,13 @@
     "display_name": "Gemini Flash Latest",
     "context": 1048576,
     "vision": true,
-    "miss_count": 1
+    "miss_count": 2
   },
   "google:gemma-4-31b-it": {
     "provider": "Google AI Studio",
     "model": "gemma-4-31b-it",
     "display_name": "Gemma 4 31B IT",
     "context": 262144,
-    "vision": true,
-    "miss_count": 1
-  },
-  "google:gemini-3.8-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.8-flash",
-    "display_name": "Gemini 3.8 Flash",
-    "context": 1048576,
     "vision": true,
     "miss_count": 2
   }
