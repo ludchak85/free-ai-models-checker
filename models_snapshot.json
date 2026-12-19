@@ -31,6 +31,22 @@
     "vision": true,
     "miss_count": 0
   },
+  "google:gemma-4-31b-it": {
+    "provider": "Google AI Studio",
+    "model": "gemma-4-31b-it",
+    "display_name": "Gemma 4 31B IT",
+    "context": 262144,
+    "vision": true,
+    "miss_count": 0
+  },
+  "google:gemma-4-26b-a4b-it": {
+    "provider": "Google AI Studio",
+    "model": "gemma-4-26b-a4b-it",
+    "display_name": "Gemma 4 26B A4B IT",
+    "context": 262144,
+    "vision": true,
+    "miss_count": 0
+  },
   "google:gemini-3.5-flash-lite": {
     "provider": "Google AI Studio",
     "model": "gemini-3.5-flash-lite",
@@ -39,10 +55,26 @@
     "vision": true,
     "miss_count": 0
   },
-  "google:gemini-4-hydrogen": {
+  "google:gemini-3.6-flash": {
     "provider": "Google AI Studio",
-    "model": "gemini-4-hydrogen",
-    "display_name": "Gemini 4 Hydrogen",
+    "model": "gemini-3.6-flash",
+    "display_name": "Gemini 3.6 Flash",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
+  "google:gemini-helium": {
+    "provider": "Google AI Studio",
+    "model": "gemini-helium",
+    "display_name": "Gemini Helium",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
+  "google:gemini-4-helium": {
+    "provider": "Google AI Studio",
+    "model": "gemini-4-helium",
+    "display_name": "Gemini 4 Helium",
     "context": 1048576,
     "vision": true,
     "miss_count": 0
@@ -55,19 +87,19 @@
     "vision": false,
     "miss_count": 0
   },
-  "anymodel:am/laguna-xs-2.1": {
-    "provider": "AnyModel",
-    "model": "am/laguna-xs-2.1",
-    "display_name": "Laguna XS 2.1",
-    "context": 262144,
-    "vision": false,
-    "miss_count": 0
-  },
   "anymodel:am/nemotron-3-ultra-550b-a55b": {
     "provider": "AnyModel",
     "model": "am/nemotron-3-ultra-550b-a55b",
     "display_name": "Nemotron 3 Ultra",
     "context": 1048576,
+    "vision": false,
+    "miss_count": 0
+  },
+  "anymodel:am/laguna-xs-2.1": {
+    "provider": "AnyModel",
+    "model": "am/laguna-xs-2.1",
+    "display_name": "Laguna XS 2.1",
+    "context": 262144,
     "vision": false,
     "miss_count": 0
   },
@@ -79,34 +111,26 @@
     "vision": true,
     "miss_count": 0
   },
+  "google:gemini-4-hydrogen": {
+    "provider": "Google AI Studio",
+    "model": "gemini-4-hydrogen",
+    "display_name": "Gemini 4 Hydrogen",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 1
+  },
   "anymodel:am/riva-translate-4b-instruct-v2": {
     "provider": "AnyModel",
     "model": "am/riva-translate-4b-instruct-v2",
     "display_name": "Riva Translate 4B Instruct v2",
     "context": 8192,
     "vision": false,
-    "miss_count": 0
+    "miss_count": 1
   },
   "google:gemini-3.8-flash": {
     "provider": "Google AI Studio",
     "model": "gemini-3.8-flash",
     "display_name": "Gemini 3.8 Flash",
-    "context": 1048576,
-    "vision": true,
-    "miss_count": 1
-  },
-  "google:gemma-4-26b-a4b-it": {
-    "provider": "Google AI Studio",
-    "model": "gemma-4-26b-a4b-it",
-    "display_name": "Gemma 4 26B A4B IT",
-    "context": 262144,
-    "vision": true,
-    "miss_count": 2
-  },
-  "google:gemini-3.5-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.5-flash",
-    "display_name": "Gemini 3.5 Flash",
     "context": 1048576,
     "vision": true,
     "miss_count": 2
