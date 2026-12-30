@@ -1,4 +1,12 @@
 {
+  "google:gemma-4-26b-a4b-it": {
+    "provider": "Google AI Studio",
+    "model": "gemma-4-26b-a4b-it",
+    "display_name": "Gemma 4 26B A4B IT",
+    "context": 262144,
+    "vision": true,
+    "miss_count": 0
+  },
   "google:gemini-flash-lite-latest": {
     "provider": "Google AI Studio",
     "model": "gemini-flash-lite-latest",
@@ -15,6 +23,14 @@
     "vision": true,
     "miss_count": 0
   },
+  "google:gemini-3.1-flash-lite": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.1-flash-lite",
+    "display_name": "Gemini 3.1 Flash Lite",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
   "google:gemini-3.1-flash-lite-preview": {
     "provider": "Google AI Studio",
     "model": "gemini-3.1-flash-lite-preview",
@@ -23,11 +39,11 @@
     "vision": true,
     "miss_count": 0
   },
-  "google:gemini-3.1-flash-lite": {
+  "google:gemma-4-31b-it": {
     "provider": "Google AI Studio",
-    "model": "gemini-3.1-flash-lite",
-    "display_name": "Gemini 3.1 Flash Lite",
-    "context": 1048576,
+    "model": "gemma-4-31b-it",
+    "display_name": "Gemma 4 31B IT",
+    "context": 262144,
     "vision": true,
     "miss_count": 0
   },
@@ -39,12 +55,44 @@
     "vision": true,
     "miss_count": 0
   },
-  "anymodel:am/nemotron-3-nano-omni-30b-a3b-reasoning": {
-    "provider": "AnyModel",
-    "model": "am/nemotron-3-nano-omni-30b-a3b-reasoning",
-    "display_name": "Nemotron 3 Nano Omni 30B A3B Reasoning",
-    "context": 262144,
+  "google:gemini-3.5-flash": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.5-flash",
+    "display_name": "Gemini 3.5 Flash",
+    "context": 1048576,
     "vision": true,
+    "miss_count": 0
+  },
+  "google:gemini-3.6-flash": {
+    "provider": "Google AI Studio",
+    "model": "gemini-3.6-flash",
+    "display_name": "Gemini 3.6 Flash",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
+  "google:gemini-helium": {
+    "provider": "Google AI Studio",
+    "model": "gemini-helium",
+    "display_name": "Gemini Helium",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
+  "google:gemini-4-hydrogen": {
+    "provider": "Google AI Studio",
+    "model": "gemini-4-hydrogen",
+    "display_name": "Gemini 4 Hydrogen",
+    "context": 1048576,
+    "vision": true,
+    "miss_count": 0
+  },
+  "anymodel:am/nemotron-3-ultra-550b-a55b": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3-ultra-550b-a55b",
+    "display_name": "Nemotron 3 Ultra",
+    "context": 1048576,
+    "vision": false,
     "miss_count": 0
   },
   "anymodel:am/nemotron-3.5-lightning-30b-a3b": {
@@ -63,20 +111,12 @@
     "vision": false,
     "miss_count": 0
   },
-  "google:gemini-3.5-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.5-flash",
-    "display_name": "Gemini 3.5 Flash",
-    "context": 1048576,
+  "anymodel:am/nemotron-3-nano-omni-30b-a3b-reasoning": {
+    "provider": "AnyModel",
+    "model": "am/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "display_name": "Nemotron 3 Nano Omni 30B A3B Reasoning",
+    "context": 262144,
     "vision": true,
-    "miss_count": 1
-  },
-  "google:gemini-3.6-flash": {
-    "provider": "Google AI Studio",
-    "model": "gemini-3.6-flash",
-    "display_name": "Gemini 3.6 Flash",
-    "context": 1048576,
-    "vision": true,
-    "miss_count": 1
+    "miss_count": 0
   }
 }
